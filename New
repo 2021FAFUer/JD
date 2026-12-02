@@ -95,20 +95,80 @@ function main(config) {
       ...nodes,
       "最快节点",
       "故障转移",
-      "DIRECT"
+      "DIRECT",
+      ...regionGroups.map(group => group.name),
     ]
   });
+
+  const regionIcon =
+    "https://raw.githubusercontent.com/Semporia/Hand-Painted-icon/master/Semporia.json";
+
+  const regionDefs = [
+    {
+      name: "台湾节点",
+      filter: "(?i)(台湾|台灣|Taiwan|\\bTW\\b)",
+      test: /台湾|台灣|Taiwan|\bTW\b/i
+    },
+    {
+      name: "香港节点",
+      filter: "(?i)(香港|Hong\\s?Kong|\\bHK\\b)",
+      test: /香港|Hong\s?Kong|\bHK\b/i
+    },
+    {
+      name: "新加坡节点",
+      filter: "(?i)(新加坡|Singapore|\\bSG\\b)",
+      test: /新加坡|Singapore|\bSG\b/i
+    },
+    {
+      name: "美国节点",
+      filter: "(?i)(美国|美國|United\\s?States|\\bUS\\b|\\bUSA\\b)",
+      test: /美国|美國|United\s?States|\bUS\b|\bUSA\b/i
+    }
+  ];
+
+  const knownRegionRegex =
+    /台湾|台灣|Taiwan|\bTW\b|香港|Hong\s?Kong|\bHK\b|新加坡|Singapore|\bSG\b|美国|美國|United\s?States|\bUS\b|\bUSA\b/i;
+
+  const regionGroups = regionDefs
+    .map(region => {
+      const regionNodes = nodes.filter(node => region.test.test(node));
+
+      return attachProviders({
+        name: region.name,
+        type: "select",
+        filter: region.filter,
+        icon: regionIcon,
+        ...(regionNodes.length ? { proxies: regionNodes } : {})
+      });
+    })
+    // 没有 provider、也没有匹配到直接节点时，不创建空策略组
+    .filter(group => providers.length || group.proxies?.length);
+
+  const otherNodes = nodes.filter(node => !knownRegionRegex.test(node));
+
+  const otherRegionGroup = attachProviders({
+    name: "其他地区节点",
+    type: "select",
+    "exclude-filter":
+      "(?i)(台湾|台灣|Taiwan|\\bTW\\b|香港|Hong\\s?Kong|\\bHK\\b|新加坡|Singapore|\\bSG\\b|美国|美國|United\\s?States|\\bUS\\b|\\bUSA\\b)",
+    icon: regionIcon,
+    ...(otherNodes.length ? { proxies: otherNodes } : {})
+  });
+
+  if (providers.length || otherNodes.length) {
+    regionGroups.push(otherRegionGroup);
+  }
 
   // AI 专用策略组
   const aiGroup = attachProviders({
     name: "AI定向代理",
     type: "select",
     proxies: [
-      "默认代理服务",
-      "DIRECT",
+      ...nodes,
+      ...regionGroups.map(group => group.name),
       "最快节点",
       "故障转移",
-      ...nodes
+      "DIRECT"
     ]
   });
 
@@ -117,11 +177,11 @@ function main(config) {
     name: "Cloudflare定向代理",
     type: "select",
     proxies: [
-      "默认代理服务",
-      "DIRECT",
+      ...nodes,
+      ...regionGroups.map(group => group.name),
       "最快节点",
       "故障转移",
-      ...nodes
+      "DIRECT"
     ]
   });
 
@@ -129,12 +189,12 @@ function main(config) {
   const steamCommunityGroup = attachProviders({
     name: "Steam社区代理",
     type: "select",
-    proxies: [
-      "默认代理服务",
-      "DIRECT",
+   proxies: [
+      ...nodes,
+      ...regionGroups.map(group => group.name),
       "最快节点",
       "故障转移",
-      ...nodes
+      "DIRECT"
     ]
   });
 
@@ -143,10 +203,11 @@ function main(config) {
     name: "浏览器转发代理",
     type: "select",
     proxies: [
-      "默认代理服务",
       ...nodes,
+      ...regionGroups.map(group => group.name),
       "最快节点",
-      "故障转移"
+      "故障转移",
+      "DIRECT"
     ]
   });
 
@@ -154,18 +215,19 @@ function main(config) {
   const finalGroup = attachProviders({
     name: "未命中流量代理",
     type: "select",
-    proxies: [
-      "DIRECT",
-      "默认代理服务",
+  proxies: [
+      ...nodes,
+      ...regionGroups.map(group => group.name),
       "最快节点",
       "故障转移",
-      ...nodes
+      "DIRECT"
     ]
   });
 
   // 不继承机场原有策略组
   config["proxy-groups"] = [
     defaultProxy,
+    ...regionGroups,
     aiGroup,
     cloudflareGroup,
     steamCommunityGroup,
