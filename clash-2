@@ -1,4 +1,5 @@
 function main(config) {
+  // 读取扩展覆写配置中的自定义规则
   const normalizeRules = value =>
     Array.isArray(value)
       ? value
@@ -11,6 +12,7 @@ function main(config) {
   const customAppend = normalizeRules(config["后置规则"]);
   const customDelete = new Set(normalizeRules(config["删除规则"]));
 
+  // 这些字段只供扩展脚本使用
   delete config["前置规则"];
   delete config["后置规则"];
   delete config["删除规则"];
@@ -26,6 +28,7 @@ function main(config) {
       ? config["proxy-providers"]
       : {};
 
+  // 保留现有代理集合配置，并确保健康检查启用
   for (const providerName of Object.keys(providerMap)) {
     const provider = providerMap[providerName];
 
@@ -54,7 +57,8 @@ function main(config) {
 
   const removedGroupNames = new Set([
     "全部节点",
-    "一键连接"
+    "一键连接",
+    "直接连接"
   ]);
 
   const renameGroup = name => {
@@ -70,6 +74,7 @@ function main(config) {
     "其他节点"
   ];
 
+  // 保留原有地区组及辅助组；移除指定组，并更新代理组引用。
   const originalGroups = Array.isArray(config["proxy-groups"])
     ? config["proxy-groups"]
         .filter(group =>
@@ -84,18 +89,25 @@ function main(config) {
 
           if (Array.isArray(updatedGroup.proxies)) {
             updatedGroup.proxies = updatedGroup.proxies
-              .filter(proxy => !removedGroupNames.has(proxy))
-              .map(renameGroup);
+              .filter(proxy =>
+                !["全部节点", "一键连接"].includes(proxy)
+              )
+              .map(proxy => {
+                if (proxy === "其它节点") return "其他节点";
+                if (proxy === "直接连接") return "DIRECT";
+                return proxy;
+              });
           }
 
           return updatedGroup;
         })
     : [];
 
-  const originalGroupNames = new Set(
+  const existingGroupNames = new Set(
     originalGroups.map(group => group.name)
   );
 
+  // 如果原 YAML 没有地区组，则按节点名称尝试创建。
   const regionPrefixes = {
     "台湾节点": ["台湾-"],
     "香港节点": ["香港-"],
@@ -104,7 +116,7 @@ function main(config) {
   };
 
   for (const regionName of regionGroupNames) {
-    if (originalGroupNames.has(regionName)) {
+    if (existingGroupNames.has(regionName)) {
       continue;
     }
 
@@ -119,17 +131,18 @@ function main(config) {
         type: "select",
         proxies: matchingNodes
       });
-      originalGroupNames.add(regionName);
+      existingGroupNames.add(regionName);
     }
   }
 
   const availableRegions = regionGroupNames.filter(name =>
-    originalGroupNames.has(name)
+    existingGroupNames.has(name)
   );
 
+  // DIRECT 是内置代理选项，不需要额外创建“直接连接”策略组。
   const mainGroupProxies = [
     ...availableRegions,
-    "直接连接"
+    "DIRECT"
   ];
 
   const generatedGroups = [
@@ -162,11 +175,6 @@ function main(config) {
       name: "未命中流量代理",
       type: "select",
       proxies: [...mainGroupProxies]
-    },
-    {
-      name: "直接连接",
-      type: "select",
-      proxies: ["DIRECT"]
     }
   ];
 
@@ -174,6 +182,7 @@ function main(config) {
     generatedGroups.map(group => group.name)
   );
 
+  // 不保留与脚本生成组重名的旧组。
   const preservedGroups = originalGroups.filter(
     group => !generatedGroupNames.has(group.name)
   );
@@ -188,8 +197,7 @@ function main(config) {
     "台湾节点",
     "香港节点",
     "新加坡节点",
-    "其他节点",
-    "直接连接"
+    "其他节点"
   ];
 
   const allGroups = [
@@ -200,6 +208,7 @@ function main(config) {
   const groupByName = new Map();
 
   for (const group of allGroups) {
+    // 同名时优先保留脚本生成的策略组。
     if (!groupByName.has(group.name)) {
       groupByName.set(group.name, group);
     }
@@ -224,6 +233,7 @@ function main(config) {
 
   config["find-process-mode"] = "always";
 
+  // 保留原监听器，重建 ZeroOmega 专用入口。
   const oldListeners = Array.isArray(config.listeners)
     ? config.listeners
     : [];
@@ -241,7 +251,12 @@ function main(config) {
 
         if (updatedListener.proxy === "其它节点") {
           updatedListener.proxy = "其他节点";
-        } else if (removedGroupNames.has(updatedListener.proxy)) {
+        } else if (updatedListener.proxy === "直接连接") {
+          updatedListener.proxy = "DIRECT";
+        } else if (
+          updatedListener.proxy === "一键连接" ||
+          updatedListener.proxy === "全部节点"
+        ) {
           updatedListener.proxy = "默认代理服务";
         }
 
@@ -266,6 +281,7 @@ function main(config) {
     }
   ];
 
+  // 保留 YAML 原有规则集，并添加脚本使用的规则集。
   const existingRuleProviders =
     config["rule-providers"] &&
     typeof config["rule-providers"] === "object" &&
@@ -273,9 +289,7 @@ function main(config) {
       ? config["rule-providers"]
       : {};
 
-  config["rule-providers"] = {
-    ...existingRuleProviders,
-
+  const addedRuleProviders = {
     AD: {
       type: "http",
       behavior: "domain",
@@ -336,6 +350,11 @@ function main(config) {
     }
   };
 
+  config["rule-providers"] = {
+    ...existingRuleProviders,
+    ...addedRuleProviders
+  };
+
   const builtInRules = [
     // 广告拦截
     "RULE-SET,AD,REJECT",
@@ -360,7 +379,7 @@ function main(config) {
     "DOMAIN-SUFFIX,biliapi.net,默认代理服务",
     "DOMAIN-SUFFIX,hdslb.com,默认代理服务",
 
-    // Steam 社区代理
+    // Steam 社区网页、脚本、头像和用户图片走 Steam 社区代理组
     "DOMAIN-SUFFIX,steamcommunity.com,Steam社区代理",
     "DOMAIN,community.cloudflare.steamstatic.com,Steam社区代理",
     "DOMAIN,community.akamai.steamstatic.com,Steam社区代理",
@@ -369,22 +388,22 @@ function main(config) {
     "DOMAIN,avatars.cloudflare.steamstatic.com,Steam社区代理",
     "DOMAIN,avatars.akamai.steamstatic.com,Steam社区代理",
 
-    // Steam 更新、下载、工坊文件直连
-    "DOMAIN-SUFFIX,steamcontent.com,直接连接",
-    "DOMAIN-SUFFIX,steamserver.net,直接连接",
-    "DOMAIN-SUFFIX,steamusercontent.com,直接连接",
-    "DOMAIN-SUFFIX,steamgames.com,直接连接",
-    "DOMAIN-SUFFIX,steampowered.com,直接连接",
-    "DOMAIN-SUFFIX,steamstatic.com,直接连接",
+    // Steam 更新、下载及工坊文件直连
+    "DOMAIN-SUFFIX,steamcontent.com,DIRECT",
+    "DOMAIN-SUFFIX,steamserver.net,DIRECT",
+    "DOMAIN-SUFFIX,steamusercontent.com,DIRECT",
+    "DOMAIN-SUFFIX,steamgames.com,DIRECT",
+    "DOMAIN-SUFFIX,steampowered.com,DIRECT",
+    "DOMAIN-SUFFIX,steamstatic.com,DIRECT",
 
     // Steam 进程直连
-    "PROCESS-NAME,steam.exe,直接连接",
-    "PROCESS-NAME,steamservice.exe,直接连接",
-    "PROCESS-NAME,steamwebhelper.exe,直接连接",
-    "PROCESS-NAME,GameOverlayUI.exe,直接连接",
+    "PROCESS-NAME,steam.exe,DIRECT",
+    "PROCESS-NAME,steamservice.exe,DIRECT",
+    "PROCESS-NAME,steamwebhelper.exe,DIRECT",
+    "PROCESS-NAME,GameOverlayUI.exe,DIRECT",
 
     // Steam 安装目录中的游戏直连
-    "PROCESS-PATH-REGEX,(?i).*\\\\steamapps\\\\common\\\\.*,直接连接",
+    "PROCESS-PATH-REGEX,(?i).*\\\\steamapps\\\\common\\\\.*,DIRECT",
 
     // AI 流量
     "RULE-SET,ScriptAI,AI定向代理",
@@ -404,13 +423,17 @@ function main(config) {
     ? config.rules.filter(rule => typeof rule === "string")
     : [];
 
+  // 清理旧规则中的已删除组引用：
+  // “直接连接”改为内置 DIRECT；“其它节点”改名为“其他节点”。
   const cleanedExistingRules = existingRules
     .filter(rule => !/(^|,)(一键连接|全部节点)(,|$)/.test(rule))
     .map(rule =>
-      rule.replace(/,其它节点(?=,|$)/g, ",其他节点")
+      rule
+        .replace(/(^|,)直接连接(?=,|$)/g, "$1DIRECT")
+        .replace(/,其它节点(?=,|$)/g, ",其他节点")
     );
 
-  // 去除旧 MATCH 后统一设置最终兜底规则。
+  // 新增规则置于原有规则前，旧 MATCH 移除后统一添加最终兜底。
   const nonMatchRules = cleanedExistingRules.filter(
     rule => !/^MATCH,/i.test(rule.trim())
   );
