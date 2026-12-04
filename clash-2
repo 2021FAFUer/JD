@@ -136,7 +136,6 @@ function main(config) {
     existingGroupNames.has(name)
   );
 
-  // 不创建“直接连接”策略组，DIRECT 作为节点选项加入主策略组。
   const mainGroupProxies = [
     ...availableRegions,
     "DIRECT"
@@ -228,8 +227,6 @@ function main(config) {
     ...remainingGroups
   ];
 
-  // 最终清理失效的策略组引用。
-  // 此处不会删除具体节点，只删除不存在的策略组名称。
   const finalGroupNames = new Set(
     config["proxy-groups"].map(group => group.name)
   );
@@ -256,7 +253,6 @@ function main(config) {
         return true;
       });
 
-    // 防止空数组导致部分 Mihomo/FlClash 版本校验失败。
     if (group.proxies.length === 0) {
       group.proxies = ["DIRECT"];
     }
@@ -393,6 +389,26 @@ function main(config) {
     "RULE-SET,EasyPrivacy,REJECT",
     "RULE-SET,ProgramAD,REJECT",
 
+    // YouTube / Google 广告域名拦截
+    "DOMAIN,ads.youtube.com,REJECT",
+    "DOMAIN,ad.youtube.com,REJECT",
+    "DOMAIN,pagead2.googlesyndication.com,REJECT",
+    "DOMAIN,googleads.g.doubleclick.net,REJECT",
+    "DOMAIN,pubads.g.doubleclick.net,REJECT",
+    "DOMAIN-SUFFIX,googleadservices.com,REJECT",
+    "DOMAIN-SUFFIX,doubleclick.net,REJECT",
+    "DOMAIN-SUFFIX,googlesyndication.com,REJECT",
+
+    // GitHub 流量走默认代理策略
+    "DOMAIN-SUFFIX,github.com,默认代理服务",
+    "DOMAIN-SUFFIX,githubusercontent.com,默认代理服务",
+    "DOMAIN-SUFFIX,githubassets.com,默认代理服务",
+    "DOMAIN-SUFFIX,github.io,默认代理服务",
+    "DOMAIN-SUFFIX,github.dev,默认代理服务",
+    "DOMAIN-SUFFIX,github.blog,默认代理服务",
+    "DOMAIN-SUFFIX,github.community,默认代理服务",
+
+    // 抖音走默认代理
     "DOMAIN-SUFFIX,douyin.com,默认代理服务",
     "DOMAIN-SUFFIX,douyincdn.com,默认代理服务",
     "DOMAIN-SUFFIX,douyinpic.com,默认代理服务",
@@ -400,6 +416,7 @@ function main(config) {
     "DOMAIN-SUFFIX,douyinvod.com,默认代理服务",
     "DOMAIN-SUFFIX,iesdouyin.com,默认代理服务",
 
+    // 哔哩哔哩走默认代理
     "DOMAIN-SUFFIX,bilibili.com,默认代理服务",
     "DOMAIN-SUFFIX,bilibili.tv,默认代理服务",
     "DOMAIN-SUFFIX,bilivideo.com,默认代理服务",
@@ -407,6 +424,7 @@ function main(config) {
     "DOMAIN-SUFFIX,biliapi.net,默认代理服务",
     "DOMAIN-SUFFIX,hdslb.com,默认代理服务",
 
+    // Steam 社区代理
     "DOMAIN-SUFFIX,steamcommunity.com,Steam社区代理",
     "DOMAIN,community.cloudflare.steamstatic.com,Steam社区代理",
     "DOMAIN,community.akamai.steamstatic.com,Steam社区代理",
@@ -415,6 +433,7 @@ function main(config) {
     "DOMAIN,avatars.cloudflare.steamstatic.com,Steam社区代理",
     "DOMAIN,avatars.akamai.steamstatic.com,Steam社区代理",
 
+    // Steam 更新、下载及工坊文件直连
     "DOMAIN-SUFFIX,steamcontent.com,DIRECT",
     "DOMAIN-SUFFIX,steamserver.net,DIRECT",
     "DOMAIN-SUFFIX,steamusercontent.com,DIRECT",
@@ -422,17 +441,22 @@ function main(config) {
     "DOMAIN-SUFFIX,steampowered.com,DIRECT",
     "DOMAIN-SUFFIX,steamstatic.com,DIRECT",
 
+    // Steam 进程直连
     "PROCESS-NAME,steam.exe,DIRECT",
     "PROCESS-NAME,steamservice.exe,DIRECT",
     "PROCESS-NAME,steamwebhelper.exe,DIRECT",
     "PROCESS-NAME,GameOverlayUI.exe,DIRECT",
 
+    // Steam 安装目录中的游戏直连
     "PROCESS-PATH-REGEX,(?i).*\\\\steamapps\\\\common\\\\.*,DIRECT",
 
+    // AI 流量
     "RULE-SET,ScriptAI,AI定向代理",
 
+    // 浏览器代理入口 7898 的 Cloudflare ASN 流量
     "AND,((IN-PORT,7898),(IP-ASN,13335)),Cloudflare定向代理",
 
+    // 其他 GFW 域名
     "RULE-SET,ScriptGFW,默认代理服务"
   ];
 
